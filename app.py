@@ -109,20 +109,36 @@ def show_products_tab(business: Business) -> None:
     ]
     st.dataframe(rows, width="stretch", hide_index=True)
 
-    with st.expander("Add a product"):
-        with st.form("add_product"):
-            name = st.text_input("Product name")
-            price = st.number_input("Selling price ($)", min_value=0.01, value=10.0, step=0.5)
-            cost = st.number_input("Unit cost ($)", min_value=0.0, value=4.0, step=0.5)
-            demand = st.number_input("Expected demand per day", min_value=0, value=8, step=1)
-            submitted = st.form_submit_button("Add product")
-        if submitted:
-            try:
-                business.add_product(Product(name.strip(), money(price), money(cost), demand))
-                st.success(f"Added {name.strip()}.")
-                st.rerun()
-            except ValueError as error:
-                st.error(str(error))
+    st.subheader("Add a product")
+    st.caption("Set up the product and its opening stock together. Stock is charged at unit cost.")
+    with st.form("add_product"):
+        name = st.text_input("Product name")
+        price = st.number_input("Selling price ($)", min_value=0.01, value=10.0, step=0.5)
+        cost = st.number_input("Unit cost ($)", min_value=0.0, value=4.0, step=0.5)
+        demand = st.number_input("Expected demand per day", min_value=0, value=8, step=1)
+        opening_stock = st.number_input("Opening stock (units)", min_value=0, value=10, step=1)
+        submitted = st.form_submit_button("Add product", type="primary")
+    if submitted:
+        try:
+            product = Product(name.strip(), money(price), money(cost), demand)
+            if product.name in business.products:
+                raise ValueError("A product with that name already exists.")
+            stock_cost = money(product.unit_cost * opening_stock)
+            if stock_cost > business.cash:
+                raise ValueError(
+                    f"Opening stock costs {dollars(stock_cost)}, but only "
+                    f"{dollars(business.cash)} cash is available."
+                )
+            business.add_product(product)
+            if opening_stock:
+                business.buy_inventory(product.name, opening_stock)
+            st.success(
+                f"Added {product.name} with {opening_stock} units in stock "
+                f"({dollars(stock_cost)})."
+            )
+            st.rerun()
+        except ValueError as error:
+            st.error(str(error))
 
     if not business.products:
         return
